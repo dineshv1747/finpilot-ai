@@ -15,7 +15,7 @@
 - [x] 1. Project Architecture & repo scaffolding
 - [x] 2. Database schema & migrations
 - [x] 3. Backend auth (JWT)
-- [ ] 4. Core CRUD APIs
+- [x] 4. Core CRUD APIs
 - [ ] 5. Gemini function-calling integration
 - [ ] 6. AI chat endpoint wiring
 - [ ] 7. Frontend scaffolding
@@ -134,3 +134,34 @@ the module was reworked to match:
 - `POST /logout` without CSRF header → rejected; with it → 200, all three cookies cleared (`Max-Age=0`), refresh token revoked in DB.
 - Reusing a refresh token after rotation, or after logout → 401 in both cases.
 - `psql` confirms `revoked` flips correctly across the register/login/refresh/logout sequence.
+
+## Module 4 — Core CRUD APIs (expenses, budgets, categories)
+
+**Built:**
+- `entity/Category`, `entity/Expense`, `entity/Budget` + `CategoryType`/`BudgetPeriod` enums. Both enums use an explicit `AttributeConverter` (`CategoryTypeConverter`, `BudgetPeriodConverter`) to store lowercase values (`income`/`expense`, `weekly`/`monthly`) matching the Module 2 migration's `CHECK` constraints, while keeping conventional uppercase Java enum constants — chose a converter over editing the historical migration.
+- `repository/CategoryRepository|ExpenseRepository|BudgetRepository`: ownership-scoped queries (`findByIdAndUserId`, `findAllByUserId`); `CategoryRepository` additionally has `findAllAccessible`/`findAccessibleById` (JPQL, own rows OR `user_id IS NULL` global rows) since categories are shared/global-capable per ARCHITECTURE.md.
+- `dto/*Request|*Response` for all three resources with bean validation (`@Positive` amounts, `@PastOrPresent` expense dates, `@Size`/`@NotBlank`/`@NotNull`).
+- `service/CategoryService|ExpenseService|BudgetService`: every query/mutation takes the authenticated `userId` as an explicit parameter (sourced from the JWT principal in the controller, never from the request body/path) and scopes accordingly; cross-user access throws `ResourceNotFoundException` → 404 (not 403, so as not to confirm another user's data exists). `getReferenceById` used to attach the owning `User` without an extra `SELECT`.
+- `controller/CategoryController|ExpenseController|BudgetController`: full CRUD, `@AuthenticationPrincipal AuthenticatedUser` for user scoping, `Pageable`/`@PageableDefault` for listing, wrapped in Spring Data's `PagedModel` (not raw `Page`, which Spring Boot 3 warns is unsafe to serialize directly).
+- `exception/ResourceNotFoundException` + handler → 404.
+
+**Bugs found and fixed while verifying (not deferred):**
+1. **CSRF token self-invalidated after every use.** Spring's `CookieCsrfTokenRepository` + our stateless per-request JWT filter (`JwtAuthenticationFilter` re-establishes `Authentication` from scratch on *every* request, since there's no session) triggered Spring's session-fixation defense (`CsrfAuthenticationStrategy`-style behavior) on every single authenticated request, clearing the CSRF cookie each time and leaving no valid token for the *next* mutating call. Fixed by replacing Spring's CSRF machinery entirely with a small explicit `security/CsrfProtectionFilter` (double-submit cookie, stable token reused until logout — the same model Django/Rails/Angular use). `SecurityConfig` now does `.csrf(csrf -> csrf.disable())` and wires the custom filter in instead. `AuthCookieFactory.clearCsrfCookie()` + `AuthController.logout` clear it on logout.
+2. **Error responses were losing their real status/body.** While debugging (1), found that `response.sendError(...)` calls (both the CSRF filter's 403 and the existing `AuthenticationEntryPoint`'s 401) were having their status silently overwritten and body dropped. Cause: Spring Boot's container-level forward to `/error` after `sendError()` re-enters the *same* security filter chain, and `/error` wasn't in the `permitAll` list, so the forwarded request itself got rejected by the `AuthenticationEntryPoint`, clobbering the original response. Fixed by adding `/error` to `permitAll` in `SecurityConfig`. This was a latent bug since Module 3 — all earlier 401 responses had empty bodies instead of the `ErrorResponse` JSON; now fixed retroactively for every endpoint, not just Module 4's.
+
+**Verified (real DB, two separate registered users):**
+- Category → Expense → Budget creation chain, including rejecting a non-existent/inaccessible `categoryId` with 404.
+- Validation: blank category name → 400; negative expense amount → 400; future-dated expense → 400.
+- Pagination: `PagedModel` shape confirmed (`content` + `page.size/number/totalElements/totalPages`), expenses sorted `expenseDate DESC` by default.
+- Cross-user isolation: user B's `GET`/`PUT`/`DELETE` against user A's category/expense/budget IDs all → 404 (not 403).
+- Owner update/delete succeed normally; deleted budget confirmed gone from a subsequent list call.
+- CSRF: missing or wrong `X-XSRF-TOKEN` → 403 with a proper JSON body (see bug #2); valid token reusable across many consecutive mutations without re-fetching (see bug #1).
+
+**How to run/verify yourself:**
+```
+# after mvn spring-boot:run and registering/logging in (cookies persisted in a jar):
+curl -c jar.txt -b jar.txt http://localhost:8080/api/v1/categories   # seeds/reads XSRF-TOKEN cookie
+X=$(grep XSRF-TOKEN jar.txt | awk '{print $7}')
+curl -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/categories \
+  -H "Content-Type: application/json" -H "X-XSRF-TOKEN: $X" -d '{"name":"Groceries","type":"EXPENSE"}'
+```

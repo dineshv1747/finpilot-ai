@@ -57,11 +57,30 @@ else requires a valid `access_token` cookie.
 **CSRF:** because cookies auto-attach, all state-changing requests except
 `/register` and `/login` (which require a JSON body a cross-site form can't
 send) need an `X-XSRF-TOKEN` header matching the non-`httpOnly` `XSRF-TOKEN`
-cookie (double-submit pattern). The server sets/refreshes that cookie on
-every response — read its current value before each mutating request. A
-browser + axios/fetch with `withCredentials`/`credentials: 'include'` and
-axios's built-in `xsrfCookieName`/`xsrfHeaderName` handles this automatically
+cookie (double-submit pattern, custom filter — see
+`security/CsrfProtectionFilter`, not Spring's built-in CSRF handling; see
+PROGRESS.md Module 4 for why). The token is stable per client — issued once,
+reused for every subsequent request, cleared on logout. A browser +
+axios/fetch with `withCredentials`/`credentials: 'include'` and axios's
+built-in `xsrfCookieName`/`xsrfHeaderName` handles this automatically
 (relevant once Module 7 wires up the frontend HTTP client).
+
+## Core CRUD APIs
+
+All scoped to the authenticated user (from the JWT, never from the request)
+— accessing or modifying another user's data returns 404, not 403, to avoid
+confirming it exists. List endpoints are paginated (`?page=&size=&sort=`),
+returning Spring's `PagedModel` shape (`{content: [...], page: {size,
+number, totalElements, totalPages}}`).
+
+- `/api/v1/categories` — `GET`, `POST`, `PUT /{id}`, `DELETE /{id}`. `{name, type: INCOME|EXPENSE}`. Listing includes both your own categories and global ones (`user_id IS NULL`); only your own can be edited/deleted.
+- `/api/v1/expenses` — `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`. `{categoryId?, amount, description?, expenseDate}`. `categoryId` must be your own or a global category, else 404.
+- `/api/v1/budgets` — `GET`, `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}`. `{categoryId?, amountLimit, period: WEEKLY|MONTHLY, startDate}`.
+
+Note: deleting a category `SET NULL`s the `category_id` on any expenses
+that referenced it, but **cascades delete** to any budgets that referenced
+it (both behaviors come from the Module 2 schema's `ON DELETE` rules, not
+something Module 4 added).
 
 ## Environment variables
 

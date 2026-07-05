@@ -60,6 +60,7 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookieFactory.clearAccessTokenCookie().toString())
                 .header(HttpHeaders.SET_COOKIE, cookieFactory.clearRefreshTokenCookie().toString())
+                .header(HttpHeaders.SET_COOKIE, cookieFactory.clearCsrfCookie().toString())
                 .build();
     }
 

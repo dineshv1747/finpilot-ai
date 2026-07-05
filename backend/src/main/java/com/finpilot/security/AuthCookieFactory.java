@@ -36,6 +36,16 @@ public class AuthCookieFactory {
         return build(REFRESH_TOKEN_COOKIE, "", AUTH_PATH, Duration.ZERO);
     }
 
+    public ResponseCookie clearCsrfCookie() {
+        return ResponseCookie.from(CsrfProtectionFilter.COOKIE_NAME, "")
+                .httpOnly(false)
+                .secure(cookieProperties.secure())
+                .sameSite(cookieProperties.sameSite())
+                .path("/")
+                .maxAge(Duration.ZERO)
+                .build();
+    }
+
     private ResponseCookie build(String name, String value, String path, Duration maxAge) {
         return ResponseCookie.from(name, value)
                 .httpOnly(true)
