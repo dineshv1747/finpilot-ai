@@ -1,9 +1,8 @@
 package com.finpilot.service;
 
-import com.finpilot.dto.AuthResponse;
 import com.finpilot.dto.LoginRequest;
-import com.finpilot.dto.RefreshRequest;
 import com.finpilot.dto.RegisterRequest;
+import com.finpilot.dto.UserResponse;
 import com.finpilot.entity.RefreshToken;
 import com.finpilot.entity.User;
 import com.finpilot.exception.EmailAlreadyInUseException;
@@ -29,6 +28,9 @@ import java.util.HexFormat;
 @Service
 public class AuthService {
 
+    public record TokenPair(String accessToken, String refreshToken, UserResponse user) {
+    }
+
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
@@ -51,7 +53,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public TokenPair register(RegisterRequest request) {
         if (userRepository.findByEmail(request.email()).isPresent()) {
             throw new EmailAlreadyInUseException(request.email());
         }
@@ -67,7 +69,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse login(LoginRequest request) {
+    public TokenPair login(LoginRequest request) {
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.email(), request.password()));
 
@@ -78,15 +80,8 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse refresh(RefreshRequest request) {
-        String hash = hash(request.refreshToken());
-
-        RefreshToken existing = refreshTokenRepository.findByTokenHash(hash)
-                .orElseThrow(InvalidRefreshTokenException::new);
-
-        if (existing.isRevoked() || existing.getExpiresAt().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
-            throw new InvalidRefreshTokenException();
-        }
+    public TokenPair refresh(String rawRefreshToken) {
+        RefreshToken existing = requireValidRefreshToken(rawRefreshToken);
 
         existing.setRevoked(true);
         refreshTokenRepository.save(existing);
@@ -94,7 +89,26 @@ public class AuthService {
         return issueTokens(existing.getUser());
     }
 
-    private AuthResponse issueTokens(User user) {
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        refreshTokenRepository.findByTokenHash(hash(rawRefreshToken)).ifPresent(rt -> {
+            rt.setRevoked(true);
+            refreshTokenRepository.save(rt);
+        });
+    }
+
+    private RefreshToken requireValidRefreshToken(String rawRefreshToken) {
+        RefreshToken existing = refreshTokenRepository.findByTokenHash(hash(rawRefreshToken))
+                .orElseThrow(InvalidRefreshTokenException::new);
+
+        if (existing.isRevoked() || existing.getExpiresAt().isBefore(OffsetDateTime.now(ZoneOffset.UTC))) {
+            throw new InvalidRefreshTokenException();
+        }
+
+        return existing;
+    }
+
+    private TokenPair issueTokens(User user) {
         String accessToken = jwtService.generateAccessToken(user.getId(), user.getEmail());
         String rawRefreshToken = jwtService.generateOpaqueToken();
 
@@ -107,8 +121,8 @@ public class AuthService {
         refreshToken.setCreatedAt(OffsetDateTime.now(ZoneOffset.UTC));
         refreshTokenRepository.save(refreshToken);
 
-        long expiresInSeconds = jwtProperties.accessTokenExpirationMs() / 1000;
-        return new AuthResponse(accessToken, rawRefreshToken, "Bearer", expiresInSeconds);
+        UserResponse userResponse = new UserResponse(user.getId(), user.getEmail(), user.getFullName());
+        return new TokenPair(accessToken, rawRefreshToken, userResponse);
     }
 
     private String hash(String value) {

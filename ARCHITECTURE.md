@@ -69,8 +69,8 @@ Relationships: users 1—N expenses, users 1—N budgets, users 1—N categories
 
 ## Data Flow (AI agent turn)
 
-1. Frontend sends chat message + JWT to `/api/v1/chat`.
-2. Controller validates JWT, extracts user_id, delegates to ChatService.
+1. Frontend sends chat message to `/api/v1/chat` with the `access_token` httpOnly cookie attached automatically by the browser.
+2. Controller validates JWT (from the cookie, via the JWT auth filter), extracts user_id, delegates to ChatService.
 3. ChatService loads recent chat_history for context, sends to AiProvider (GeminiProvider) with tool schema.
 4. Gemini returns function call(s) or plain text.
 5. If function calls: ToolRegistry resolves name → tool bean → invokes with args scoped to user_id (never trust user_id from AI args — always inject from JWT context).
@@ -83,7 +83,8 @@ Relationships: users 1—N expenses, users 1—N budgets, users 1—N categories
 ## Non-functional Notes
 
 - Connection pooling: HikariCP configured conservatively for Supabase pooler (max pool size small, e.g. 5-10) since Supabase + Render free tier both constrain connections.
-- CORS: explicit allowed origins list (Vercel domain + localhost:5173 for dev), not wildcard, since JWT auth is used.
+- CORS: explicit allowed origins list (Vercel domain + localhost:5173 for dev), not wildcard, `allowCredentials(true)` since cookies must cross origins.
 - All timestamps stored UTC.
 - Passwords: BCrypt, strength 10+.
-- JWT: short-lived access token + refresh token rotation.
+- JWT: short-lived access token + refresh token rotation, both delivered as `httpOnly`/`Secure` cookies (access token cookie path `/`, refresh token cookie path `/api/v1/auth` since it's only needed there). Dev: `SameSite=Lax`, `Secure=false` (localhost is same-site across ports). Prod: `SameSite=None`, `Secure=true` (Vercel and Render are different sites, so cross-site cookies need `SameSite=None` + `Secure`).
+- CSRF: double-submit cookie (Spring Security `CookieCsrfTokenRepository`, non-httpOnly `XSRF-TOKEN` cookie + `X-XSRF-TOKEN` request header) on all state-changing endpoints except `/api/v1/auth/register` and `/api/v1/auth/login`, which require a JSON body a cross-site HTML form can't send.

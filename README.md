@@ -42,13 +42,26 @@ Health check: `GET http://localhost:8080/api/v1/health`
 
 ## Auth endpoints
 
-- `POST /api/v1/auth/register` — `{email, password, fullName}` → `{accessToken, refreshToken, tokenType, expiresIn}`
-- `POST /api/v1/auth/login` — `{email, password}` → same token pair
-- `POST /api/v1/auth/refresh` — `{refreshToken}` → new token pair; old refresh token is revoked (rotation)
+JWTs are delivered as `httpOnly` cookies (`access_token`, `refresh_token`),
+never in the response body or readable by JS. The body only carries user
+info.
 
-Send `Authorization: Bearer <accessToken>` on subsequent requests. Everything
-under `/api/v1/auth/**` and the health check is public; everything else
-requires a valid access token.
+- `POST /api/v1/auth/register` — `{email, password, fullName}` → `{id, email, fullName}` + sets cookies
+- `POST /api/v1/auth/login` — `{email, password}` → same
+- `POST /api/v1/auth/refresh` — no body (reads `refresh_token` cookie) → new cookie pair; old refresh token is revoked (rotation)
+- `POST /api/v1/auth/logout` — no body (reads `refresh_token` cookie) → clears cookies, revokes the refresh token
+
+Everything under `/api/v1/auth/**` and the health check is public; everything
+else requires a valid `access_token` cookie.
+
+**CSRF:** because cookies auto-attach, all state-changing requests except
+`/register` and `/login` (which require a JSON body a cross-site form can't
+send) need an `X-XSRF-TOKEN` header matching the non-`httpOnly` `XSRF-TOKEN`
+cookie (double-submit pattern). The server sets/refreshes that cookie on
+every response — read its current value before each mutating request. A
+browser + axios/fetch with `withCredentials`/`credentials: 'include'` and
+axios's built-in `xsrfCookieName`/`xsrfHeaderName` handles this automatically
+(relevant once Module 7 wires up the frontend HTTP client).
 
 ## Environment variables
 

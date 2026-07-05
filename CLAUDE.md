@@ -20,7 +20,12 @@ updates the database, and returns an intelligent response, all in one turn.
 Router, React Query, Recharts
 
 **Backend:** Java 21, Spring Boot, Spring Security, JWT Authentication,
-Maven, REST API, versioned under `/api/v1/...`
+Maven, REST API, versioned under `/api/v1/...`. JWTs (access + refresh) are
+delivered as `httpOnly`, `Secure` cookies — never in the JSON response body
+or read from `localStorage`/JS. Because cookies auto-attach to requests,
+state-changing endpoints require CSRF protection (double-submit cookie via
+Spring Security's `CookieCsrfTokenRepository`); login/register are exempted
+since they require a JSON body a cross-site HTML form can't produce.
 
 **Database:** PostgreSQL (local Postgres or Docker for dev; Supabase
 Postgres in production — use PgBouncer / connection pooling mode since

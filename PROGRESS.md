@@ -109,3 +109,28 @@ curl -X POST http://localhost:8080/api/v1/auth/login -H "Content-Type: applicati
 curl -X POST http://localhost:8080/api/v1/auth/refresh -H "Content-Type: application/json" \
   -d '{"refreshToken":"<refreshToken from login>"}'
 ```
+
+### Correction: Bearer tokens → httpOnly cookies
+
+The initial Module 3 build above used `Authorization: Bearer` tokens returned
+in the JSON body. User flagged this as a possible spec mismatch. On review,
+**neither CLAUDE.md nor ARCHITECTURE.md actually specified cookie storage**
+at the time — they only said "JWT Authentication" / "short-lived access
+token + refresh token rotation" — so this wasn't a silent deviation, but the
+user preferred cookies, so both docs were updated to state it explicitly and
+the module was reworked to match:
+
+- **Removed:** `dto/AuthResponse`, `dto/RefreshRequest` (tokens no longer travel in JSON).
+- **Added:** `dto/UserResponse` (id/email/fullName only), `security/CookieProperties`, `security/AuthCookieFactory` (builds the `access_token` cookie on path `/` and `refresh_token` cookie scoped to path `/api/v1/auth`), `security/CsrfCookieFilter` (forces Spring's deferred `CsrfToken` to actually get written as a cookie — without it the `XSRF-TOKEN` cookie never appears).
+- **Changed:** `JwtAuthenticationFilter` now reads the JWT from the `access_token` cookie instead of the `Authorization` header. `SecurityConfig` re-enables CSRF via `CookieCsrfTokenRepository` (double-submit `XSRF-TOKEN` cookie + `X-XSRF-TOKEN` header), exempting only `/register` and `/login` (both require a JSON body a cross-site HTML form can't produce, so CSRF isn't meaningfully exploitable there; `/refresh` and `/logout` take no body and *are* CSRF-protected since a bare form POST could otherwise trigger them). `AuthService`/`AuthController` reworked to return a `TokenPair` internally and set two `Set-Cookie` headers; added a `POST /logout` endpoint (necessary once tokens live in cookies the client can't just discard itself — needed a way to actually revoke server-side and clear cookies).
+- **New config:** `app.cookie.secure`/`app.cookie.same-site`, dev defaults `false`/`Lax` (localhost:5173↔localhost:8080 is same-site across ports), hardcoded to `true`/`None` in `application-prod.yml` (Vercel and Render are different sites, so cross-site cookies need `SameSite=None`+`Secure` regardless of env var config on the platform — fail-secure).
+- **Forward note for Module 7 (frontend):** the frontend HTTP client needs `withCredentials`/`credentials:'include'` and must send the current `XSRF-TOKEN` cookie value back as `X-XSRF-TOKEN` on refresh/logout (axios does this automatically via `xsrfCookieName`/`xsrfHeaderName`). There's no `/api/v1/auth/me` endpoint yet for session bootstrapping on page load (access token isn't readable by JS anymore) — will likely be needed by Module 7/9, not added now to keep this module scoped to auth itself.
+
+**Re-verified end-to-end (cookie jar + CSRF header via curl):**
+- `mvn compile` succeeds.
+- `GET /health` sets a fresh `XSRF-TOKEN` cookie (confirms `CsrfCookieFilter` works).
+- `POST /register` (CSRF-exempt) → 201, `UserResponse` body, `Set-Cookie: access_token` (`Path=/`, `HttpOnly`, `SameSite=Lax`) + `Set-Cookie: refresh_token` (`Path=/api/v1/auth`, `HttpOnly`).
+- `POST /refresh` **without** `X-XSRF-TOKEN` → rejected (401); **with** the current token → 200, new cookie pair issued.
+- `POST /logout` without CSRF header → rejected; with it → 200, all three cookies cleared (`Max-Age=0`), refresh token revoked in DB.
+- Reusing a refresh token after rotation, or after logout → 401 in both cases.
+- `psql` confirms `revoked` flips correctly across the register/login/refresh/logout sequence.

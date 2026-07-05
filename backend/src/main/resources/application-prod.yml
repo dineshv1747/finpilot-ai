@@ -8,3 +8,10 @@ spring:
       # Conservative pool: Supabase pooler + Render free tier both constrain connections.
       maximum-pool-size: 5
       minimum-idle: 1
+
+app:
+  cookie:
+    # Fail-secure regardless of platform env var config: Vercel and Render
+    # are different sites, so cross-site cookies require SameSite=None + Secure.
+    secure: true
+    same-site: None
