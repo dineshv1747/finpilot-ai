@@ -14,7 +14,7 @@
 
 - [x] 1. Project Architecture & repo scaffolding
 - [x] 2. Database schema & migrations
-- [ ] 3. Backend auth (JWT)
+- [x] 3. Backend auth (JWT)
 - [ ] 4. Core CRUD APIs
 - [ ] 5. Gemini function-calling integration
 - [ ] 6. AI chat endpoint wiring
@@ -75,4 +75,37 @@ cd backend
 mvn spring-boot:run
 # in another shell:
 psql -h localhost -p 5433 -U finpilot_app -d finpilot -c "\dt"
+```
+
+## Module 3 — Backend auth (Spring Security + JWT)
+
+**Built:**
+- `V2__refresh_tokens.sql`: new `refresh_tokens` table (`user_id` FK, `token_hash` unique, `expires_at`, `revoked`) — not in the original ARCHITECTURE.md schema, added because "refresh token rotation" (ARCHITECTURE.md non-functional notes) requires server-side tracking to detect reuse/revoke; a stateless-only refresh JWT can't support that.
+- `entity/User`, `entity/RefreshToken`, `repository/UserRepository`, `repository/RefreshTokenRepository`.
+- `dto/RegisterRequest|LoginRequest|RefreshRequest|AuthResponse|ErrorResponse` with bean validation (`@Email`, `@NotBlank`, `@Size`).
+- `security/JwtService`: HS256 access tokens (`io.jsonwebtoken:jjwt` 0.12.6 — the standard JWT lib for Spring Boot; flagging the choice since CLAUDE.md names "JWT Authentication" but not a specific library) via `Keys.hmacShaKeyFor(JWT_SECRET)`. Refresh tokens are opaque random 256-bit values (not JWTs) — the DB is the source of truth for revocation, so there's no need to also verify a signature.
+- `security/JwtAuthenticationFilter`: reads `Authorization: Bearer`, parses claims, sets `SecurityContextHolder` with an `AuthenticatedUser(id, email)` principal — no DB hit per request (stateless).
+- `security/CustomUserDetailsService` + `security/SecurityConfig`: `AuthenticationManager`/`BCryptPasswordEncoder(12)` for login, stateless sessions, CSRF disabled (pure JWT API), `/api/v1/auth/**` and `/api/v1/health` public, everything else requires a valid token, explicit 401 (not the Spring default 403) on missing/invalid auth.
+- `config/CorsConfig` + `CorsProperties`: explicit allow-listed origins from `CORS_ALLOWED_ORIGINS` (comma-separated), not a wildcard, per ARCHITECTURE.md.
+- `service/AuthService`: register (uniqueness check, BCrypt hash, UTC `createdAt`), login (delegates to `AuthenticationManager`), refresh (SHA-256 lookup of the hashed token, checks revoked/expired, revokes the old row, issues a new pair — true rotation, not reuse).
+- `exception/GlobalExceptionHandler`: maps validation errors → 400, duplicate email → 409, bad credentials → 401, invalid/expired refresh token → 401, with a consistent `ErrorResponse` body instead of Spring's default whitelabel/500.
+- `pom.xml`: added `spring-boot-starter-security`, `spring-boot-starter-validation`, `jjwt-api/impl/jackson`, `spring-security-test`.
+
+**Verified (against the real local Postgres, JDK 22):**
+- `mvn compile` succeeds.
+- `POST /register` → 201 with token pair; duplicate email → 409.
+- `POST /login` → 200 with token pair; wrong password → 401 (`Invalid email or password`).
+- `POST /refresh` → 200 with a *new* token pair; **reusing the now-rotated refresh token → 401** (confirms rotation actually revokes, not just re-issues).
+- Malformed/garbage `Authorization: Bearer` header on a protected path → 401, not a 500 (filter fails closed, doesn't throw).
+- `psql` confirms `refresh_tokens` rows: register's token untouched, login's token flipped to `revoked=true` after the refresh call, the newly rotated token active.
+
+**How to run/verify yourself:**
+```
+# after mvn spring-boot:run (env vars loaded as in Module 2):
+curl -X POST http://localhost:8080/api/v1/auth/register -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","password":"password123","fullName":"Your Name"}'
+curl -X POST http://localhost:8080/api/v1/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"you@example.com","password":"password123"}'
+curl -X POST http://localhost:8080/api/v1/auth/refresh -H "Content-Type: application/json" \
+  -d '{"refreshToken":"<refreshToken from login>"}'
 ```

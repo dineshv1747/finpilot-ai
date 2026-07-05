@@ -40,6 +40,16 @@ mvn spring-boot:run
 
 Health check: `GET http://localhost:8080/api/v1/health`
 
+## Auth endpoints
+
+- `POST /api/v1/auth/register` — `{email, password, fullName}` → `{accessToken, refreshToken, tokenType, expiresIn}`
+- `POST /api/v1/auth/login` — `{email, password}` → same token pair
+- `POST /api/v1/auth/refresh` — `{refreshToken}` → new token pair; old refresh token is revoked (rotation)
+
+Send `Authorization: Bearer <accessToken>` on subsequent requests. Everything
+under `/api/v1/auth/**` and the health check is public; everything else
+requires a valid access token.
+
 ## Environment variables
 
 Copy `.env.example` to `.env` and fill in real values. Never commit `.env`.
