@@ -15,8 +15,21 @@ and [PROGRESS.md](PROGRESS.md) for current status.
 
 - JDK 21+ (built/tested with JDK 22 locally; `pom.xml` targets language level 21)
 - Maven 3.9+
-- PostgreSQL (local or Docker) — added in Module 2
+- A native PostgreSQL install (no Docker — see one-time DB setup below)
 - Node 18+ — needed starting Module 7
+
+## Database setup (one-time, native Postgres — no Docker)
+
+Run once via `psql`/pgAdmin against your Postgres instance:
+
+```sql
+CREATE ROLE finpilot_app WITH LOGIN PASSWORD 'choose-a-strong-password';
+CREATE DATABASE finpilot OWNER finpilot_app;
+```
+
+Then set `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` in `.env` to match (see
+`.env.example`). Flyway creates the schema automatically on backend startup —
+no manual `CREATE TABLE` needed.
 
 ## Running the backend
 

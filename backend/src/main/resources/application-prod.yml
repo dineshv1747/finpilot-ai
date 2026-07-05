@@ -1,3 +1,10 @@
 logging:
   level:
     com.finpilot: INFO
+
+spring:
+  datasource:
+    hikari:
+      # Conservative pool: Supabase pooler + Render free tier both constrain connections.
+      maximum-pool-size: 5
+      minimum-idle: 1

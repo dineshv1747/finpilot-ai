@@ -13,7 +13,7 @@
 ## Module Status
 
 - [x] 1. Project Architecture & repo scaffolding
-- [ ] 2. Database schema & migrations
+- [x] 2. Database schema & migrations
 - [ ] 3. Backend auth (JWT)
 - [ ] 4. Core CRUD APIs
 - [ ] 5. Gemini function-calling integration
@@ -45,4 +45,34 @@ $env:Path = "$env:JAVA_HOME\bin;" + $env:Path
 cd backend
 mvn spring-boot:run
 # in another shell: curl http://localhost:8080/api/v1/health
+```
+
+## Module 2 — Database schema & migrations
+
+**Built:**
+- `pom.xml`: added `spring-boot-starter-data-jpa`, `postgresql` (runtime), `flyway-core`, `flyway-database-postgresql`.
+- `backend/src/main/resources/db/migration/V1__init_schema.sql`: creates `users`, `categories`, `expenses`, `budgets`, `chat_history` per ARCHITECTURE.md, with FKs and indexes on FK/date columns.
+- `application.yml`: datasource (`DB_URL`/`DB_USERNAME`/`DB_PASSWORD` from env, no defaults — must be set), `spring.jpa.hibernate.ddl-auto: validate` (Flyway owns the schema, Hibernate never auto-generates DDL per CLAUDE.md), Flyway enabled, HikariCP pool sized 10/2 (max/min-idle).
+- `application-prod.yml`: overrides HikariCP to a conservative 5/1 for the Supabase pooler + Render free tier constraint noted in ARCHITECTURE.md.
+- No JPA `@Entity` classes yet — those arrive per-module as needed (`User` in Module 3, `Expense`/`Budget`/`Category` in Module 4, `ChatHistory` in Module 6) so nothing sits unused.
+
+**Deviations from spec:**
+- **No Docker.** User opted out of containerized Postgres. DB setup uses a native Postgres install instead — a dedicated `finpilot_app` role owning a dedicated `finpilot` database (least-privilege, doesn't touch the pre-existing local Postgres data). One-time setup SQL is in `README.md`.
+- **Local instance is PG18 on port 5433, not PG17 on 5432.** Machine has two native Postgres services running (`postgresql-x64-17` @ 5432, `postgresql-x64-18` @ 5433). The dedicated role/DB ended up created on the 5433 (PG18) instance. `.env.example`'s local `DB_URL` reflects this (`localhost:5433`).
+
+**Verified:**
+- `mvn compile` succeeds with the new dependencies.
+- `mvn spring-boot:run` (against the real local Postgres) starts cleanly; Flyway applies `V1__init_schema` on boot.
+- Confirmed via `psql`: all 5 tables + `flyway_schema_history` exist, migration row shows `version=1, success=t`.
+- Health endpoint still responds `{"status":"UP"}` with the DB wired in.
+
+**How to run/verify yourself:**
+```
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-22"
+$env:Path = "$env:JAVA_HOME\bin;" + $env:Path
+# export .env vars into the session first (see README/.env.example), then:
+cd backend
+mvn spring-boot:run
+# in another shell:
+psql -h localhost -p 5433 -U finpilot_app -d finpilot -c "\dt"
 ```
