@@ -6,6 +6,7 @@ import com.finpilot.entity.Category;
 import com.finpilot.entity.Expense;
 import com.finpilot.exception.ResourceNotFoundException;
 import com.finpilot.repository.CategoryRepository;
+import com.finpilot.repository.CategoryTotal;
 import com.finpilot.repository.ExpenseRepository;
 import com.finpilot.repository.UserRepository;
 import org.springframework.data.domain.Page;
@@ -13,8 +14,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 @Service
 public class ExpenseService {
@@ -67,6 +72,33 @@ public class ExpenseService {
     @Transactional
     public void delete(Long userId, Long id) {
         expenseRepository.delete(requireOwned(userId, id));
+    }
+
+    @Transactional(readOnly = true)
+    public BigDecimal totalForPeriod(Long userId, LocalDate start, LocalDate end) {
+        return expenseRepository.sumByUserIdAndDateRange(userId, start, end);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryTotal> totalsByCategoryForPeriod(Long userId, LocalDate start, LocalDate end) {
+        return expenseRepository.sumByCategoryForUserAndDateRange(userId, start, end);
+    }
+
+    @Transactional(readOnly = true)
+    public BigDecimal totalForCategoryAndPeriod(Long userId, Long categoryId, LocalDate start, LocalDate end) {
+        return expenseRepository.sumByUserIdAndCategoryIdAndDateRange(userId, categoryId, start, end);
+    }
+
+    /**
+     * Simple linear projection: trailing-30-day daily average * period length.
+     * Deliberately basic - no forecasting model/infra exists yet.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal forecastForPeriod(Long userId, int periodDays) {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        BigDecimal trailingTotal = totalForPeriod(userId, today.minusDays(30), today);
+        BigDecimal dailyAverage = trailingTotal.divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
+        return dailyAverage.multiply(BigDecimal.valueOf(periodDays)).setScale(2, RoundingMode.HALF_UP);
     }
 
     private Expense requireOwned(Long userId, Long id) {

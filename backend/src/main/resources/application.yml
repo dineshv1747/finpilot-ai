@@ -39,3 +39,6 @@ app:
     # different sites and need SameSite=None + Secure.
     secure: ${COOKIE_SECURE:false}
     same-site: ${COOKIE_SAME_SITE:Lax}
+  gemini:
+    api-key: ${GEMINI_API_KEY}
+    model: ${GEMINI_MODEL:gemini-3-flash-preview}

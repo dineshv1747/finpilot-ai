@@ -16,7 +16,7 @@
 - [x] 2. Database schema & migrations
 - [x] 3. Backend auth (JWT)
 - [x] 4. Core CRUD APIs
-- [ ] 5. Gemini function-calling integration
+- [x] 5. Gemini function-calling integration
 - [ ] 6. AI chat endpoint wiring
 - [ ] 7. Frontend scaffolding
 - [ ] 8. Frontend dashboard
@@ -165,3 +165,25 @@ X=$(grep XSRF-TOKEN jar.txt | awk '{print $7}')
 curl -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/categories \
   -H "Content-Type: application/json" -H "X-XSRF-TOKEN: $X" -d '{"name":"Groceries","type":"EXPENSE"}'
 ```
+
+## Module 5 — Gemini function-calling integration
+
+**Built:**
+- `ai/AiProvider` (interface), `ai/ChatRole|ChatMessage|ToolCall|ToolResult|ToolDefinition|AiResponse` (provider-agnostic domain model), `ai/Tool` (interface), `ai/ToolRegistry` (name → tool map, auto-populated from all `Tool` beans — new tools never touch the loop), `ai/AgentService` (the actual multi-step loop, capped at 5 tool-call rounds as a safety net against runaway loops).
+- `ai/GeminiProvider`: calls Gemini's REST `generateContent` directly via `RestClient` + a dedicated `NON_NULL`-configured `ObjectMapper` (not the app's shared one, to avoid affecting our own API's JSON) — chose this over a Gemini SDK dependency since CLAUDE.md names "Google Gemini API" but not a specific Java client library. Raw wire-format records live in `ai/gemini/` to keep Gemini's JSON shape out of the provider-agnostic model.
+- `ai/tools/`: `AddExpenseTool`, `GetSpendingSummaryTool`, `CheckBudgetStatusTool`, `GetForecastTool`, `UpdateBudgetTool`, `ListRecentExpensesTool` — the exact 6 tools named in CLAUDE.md. Shared helpers `ToolArgs` (extracting typed values from the AI's raw `Map<String,Object>` arguments), `ToolValidation` (reuses the existing `@Valid` bean-validation annotations on `ExpenseRequest`/`BudgetRequest` against AI-supplied data, since tool arguments bypass the controller's `@Valid` and are a real input boundary), `PeriodResolver` (turns "week"/"month"/"year" into date ranges).
+- New service methods backing the tools (kept in the service layer, not the tools, per Clean Architecture): `CategoryService.resolveOrCreateIdByName` (tools work with category names, not ids), `ExpenseService.totalForPeriod|totalsByCategoryForPeriod|totalForCategoryAndPeriod|forecastForPeriod`, `BudgetService.upsertByCategoryId|checkStatus` (computes the current weekly/monthly cycle from the budget's `startDate` and period, and spent-vs-limit).
+- New repository queries: `ExpenseRepository.sumByUserIdAndDateRange|sumByCategoryForUserAndDateRange|sumByUserIdAndCategoryIdAndDateRange`, `BudgetRepository.findByUserIdAndCategoryId`, `CategoryRepository.findAccessibleByName`.
+- `app.gemini.api-key`/`app.gemini.model` config (`GeminiProperties`), wired into `application.yml`.
+
+**Two real API-contract issues found and fixed during verification:**
+1. Gemini's response includes a `functionCall.id` field (for correlating parallel function calls) that isn't documented in the introductory function-calling examples — the initial wire-format record didn't have it, so Jackson rejected the response outright. Added `id` to `GeminiFunctionCall`/`GeminiFunctionResponse` and to the domain `ToolCall`/`ToolResult` (nullable, provider-specific, echoed back verbatim), plus `FAIL_ON_UNKNOWN_PROPERTIES=false` as a safety net for future additions.
+2. Gemini rejected the *second* API call with 400 `"Function call is missing a thought_signature"` — a newer requirement (see Gemini's thought-signatures docs) where a `thoughtSignature` on the functionCall *part* must be echoed back verbatim on the next turn. Added it to `GeminiPart` and the domain `ToolCall`, threaded through both directions in `GeminiProvider`.
+
+**Verified against the real Gemini API + real DB (not mocked or stubbed):**
+- `addExpense`: "I just spent $45.50 on groceries today" → category "Groceries" auto-created, expense row persisted with the correct amount/date, confirmed via `ExpenseRepository`.
+- `updateBudget` → `checkBudgetStatus` chained across three separate user turns (set a $200 Entertainment budget, log a $50 Entertainment expense, ask for status) → Gemini's final reply: *"You've used $50.00 of your $200.00 Entertainment budget (25%), with $150.00 remaining"* — exactly matching the real computed values (25% = 50/200), proving multi-turn tool chaining, real DB writes, real DB aggregation, and accurate natural-language synthesis all work together.
+- `getSpendingSummary`, `getForecast`, `listRecentExpenses` are **not independently live-verified** — the free-tier Gemini quota (20 requests/day for `gemini-3-flash`) was exhausted partway through testing. User chose to close the module rather than wait for quota reset. These three follow the identical code pattern as the two verified read/aggregation tools (same repository-method shape, same `Tool` interface implementation), so there's reasonable structural confidence, but genuinely unverified end-to-end — flagging honestly rather than claiming full verification.
+- Verification was done via a temporary `@SpringBootTest` (`AgentServiceManualVerificationTest`, `@Transactional` so test data auto-rolled-back) — written, run, then **deleted**, not committed. No permanent test suite exists yet; a real integration test would need its own Gemini quota/key to not break `mvn test` for other contributors, which wasn't set up.
+
+**How to verify yourself:** write a similar temporary `@SpringBootTest` calling `AgentService.run(userId, List.of(ChatMessage.userText("...")))` with a real `GEMINI_API_KEY` in `.env`, or wait for Module 6's `/api/v1/chat` endpoint.

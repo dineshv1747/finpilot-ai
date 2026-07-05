@@ -82,9 +82,28 @@ that referenced it, but **cascades delete** to any budgets that referenced
 it (both behaviors come from the Module 2 schema's `ON DELETE` rules, not
 something Module 4 added).
 
+## AI agent internals (Gemini function-calling)
+
+Not exposed over HTTP yet — that's Module 6 (`/api/v1/chat`). This module
+built the reusable pieces:
+
+- `ai/AiProvider` — provider-agnostic interface (`chat(conversation, tools) -> AiResponse`); `ai/GeminiProvider` is the only class that knows Gemini's wire format, so swapping in Claude/OpenAI later doesn't touch `AgentService` or the tools.
+- `ai/AgentService` — the multi-step loop: send conversation + tool schema, execute any returned tool call(s) against the real DB, send results back, repeat (capped at 5 rounds) until the model returns plain text.
+- `ai/ToolRegistry` — name → `Tool` map, auto-populated from all `@Component`-annotated `ai/tools/*` beans; adding a new tool never touches the loop.
+- `ai/tools/` — the 6 tools from CLAUDE.md: `addExpense`, `getSpendingSummary`, `checkBudgetStatus`, `getForecast`, `updateBudget`, `listRecentExpenses`. Each resolves category *names* (not ids) via `CategoryService.resolveOrCreateIdByName`, and the `userId` is always passed in explicitly by `AgentService` from the caller's identity — never trusted from the AI's own arguments.
+
+`GeminiProvider` talks to Gemini's REST `generateContent` endpoint directly
+(Spring's `RestClient` + Jackson, both already dependencies) rather than a
+Gemini SDK, since CLAUDE.md names "Google Gemini API" but not a specific
+Java client library.
+
 ## Environment variables
 
 Copy `.env.example` to `.env` and fill in real values. Never commit `.env`.
+`GEMINI_API_KEY` needs a real key (free tier available at
+[Google AI Studio](https://aistudio.google.com/apikey)) for the AI agent to
+work — note the free tier caps at **20 requests/day** for `gemini-3-flash`,
+which is easy to exhaust while testing multi-turn tool calls.
 
 ## Frontend
 

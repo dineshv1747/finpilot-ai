@@ -3,6 +3,7 @@ package com.finpilot.service;
 import com.finpilot.dto.CategoryRequest;
 import com.finpilot.dto.CategoryResponse;
 import com.finpilot.entity.Category;
+import com.finpilot.entity.CategoryType;
 import com.finpilot.exception.ResourceNotFoundException;
 import com.finpilot.repository.CategoryRepository;
 import com.finpilot.repository.UserRepository;
@@ -44,6 +45,18 @@ public class CategoryService {
         category.setName(request.name());
         category.setType(request.type());
         return toResponse(category);
+    }
+
+    /**
+     * Used by the AI agent tools, which work with human-readable category names,
+     * not internal ids. Case-insensitive match against the user's own + global
+     * categories; creates a new user-owned category if nothing matches.
+     */
+    @Transactional
+    public Long resolveOrCreateIdByName(Long userId, String name, CategoryType type) {
+        return categoryRepository.findAccessibleByName(userId, name)
+                .map(Category::getId)
+                .orElseGet(() -> create(userId, new CategoryRequest(name, type)).id());
     }
 
     @Transactional
