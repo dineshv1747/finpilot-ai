@@ -56,6 +56,9 @@ public class AddExpenseTool implements Tool {
     public Object execute(Long userId, Map<String, Object> arguments) {
         String categoryName = ToolArgs.getString(arguments, "category", null);
         BigDecimal amount = ToolArgs.getBigDecimal(arguments, "amount");
+        if (amount.signum() <= 0) {
+            throw new IllegalArgumentException("amount must be positive");
+        }
         LocalDate date = ToolArgs.getDate(arguments, "date", LocalDate.now(ZoneOffset.UTC));
         String note = ToolArgs.getString(arguments, "note", null);
 

@@ -17,7 +17,7 @@
 - [x] 3. Backend auth (JWT)
 - [x] 4. Core CRUD APIs
 - [x] 5. Gemini function-calling integration
-- [ ] 6. AI chat endpoint wiring
+- [x] 6. AI chat endpoint wiring
 - [ ] 7. Frontend scaffolding
 - [ ] 8. Frontend dashboard
 - [ ] 9. Frontend AI chat UI
@@ -187,3 +187,27 @@ curl -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/categories \
 - Verification was done via a temporary `@SpringBootTest` (`AgentServiceManualVerificationTest`, `@Transactional` so test data auto-rolled-back) — written, run, then **deleted**, not committed. No permanent test suite exists yet; a real integration test would need its own Gemini quota/key to not break `mvn test` for other contributors, which wasn't set up.
 
 **How to verify yourself:** write a similar temporary `@SpringBootTest` calling `AgentService.run(userId, List.of(ChatMessage.userText("...")))` with a real `GEMINI_API_KEY` in `.env`, or wait for Module 6's `/api/v1/chat` endpoint.
+
+## Module 6 — AI chat endpoint wiring
+
+**Built:**
+- `entity/ChatHistory` mapping to the `chat_history` database table, referencing the current `User` and restricted to roles `'user'` and `'assistant'`.
+- `repository/ChatHistoryRepository` supporting user chat history retrieval and deletion operations.
+- `dto/ChatRequest`, `dto/ChatResponse`, and `dto/ChatMessageResponse` for robust API input/output representation.
+- `service/ChatService` coordinating translation of DB model to Gemini model structures. Invokes the agentic loop (`AgentService.run`) outside of the database transaction context to prevent resource holding during REST calls, then persists the prompt and response.
+- `controller/ChatController` exposing authenticated `GET`, `POST`, and `DELETE` endpoints mapped under `/api/v1/chat` with double-submit CSRF security active.
+
+**Verified:**
+- Registered/logged in a user via Cookies session, visited `/health` to retrieve the CSRF token.
+- Executed `POST /api/v1/chat` using PowerShell script `test_chat.ps1` with the instruction: *"Hello! Please add an expense of `$10.50` for Groceries today with description milk."* (Note: escaped style to prevent PowerShell variable interpolation).
+- Verified that the backend successfully ran the agent loop, calling the `AddExpenseTool` to log the expense, and returned: `{"response":"OK. I've added the expense for Groceries."}`
+- Checked `GET /api/v1/chat` retrieving the full log.
+- Handled `DELETE /api/v1/chat` clearing the history, followed by verification that subsequent get requests return `[]`.
+
+**How to run/verify yourself:**
+- Run the app using the process helper `v:\Portfolio Manager\backend\run_app.ps1` (loads `.env` automatically).
+- You can execute the test suite by running:
+  ```powershell
+  cd backend
+  powershell -File .\test_chat.ps1
+  ```
