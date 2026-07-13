@@ -18,7 +18,7 @@
 - [x] 4. Core CRUD APIs
 - [x] 5. Gemini function-calling integration
 - [x] 6. AI chat endpoint wiring
-- [ ] 7. Frontend scaffolding
+- [x] 7. Frontend scaffolding
 - [ ] 8. Frontend dashboard
 - [ ] 9. Frontend AI chat UI
 - [ ] 10. Polish
@@ -211,3 +211,28 @@ curl -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/categories \
   cd backend
   powershell -File .\test_chat.ps1
   ```
+
+## Module 7 — Frontend Scaffolding
+
+**Built:**
+- Scaffolded React-TS project under `frontend/` powered by Vite.
+- Installed client dependencies: Tailwind v3, Axios, React Query.
+- Styled global theme tokens in `src/index.css` using sleek dark-mode HSL variables and Tailwind layout overrides.
+- Configured local Vite proxy (`/api` -> `http://localhost:8080`) to bypass cross-origin cookie credentials restrictions during local development.
+- Built a secure Axios Client (`src/api/client.ts`) extracting and attaching `XSRF-TOKEN` cookie header automatically.
+- Coded Context-based `AuthProvider` managing login, signup, signout, and silent auto-refresh token bounds.
+- Coded route layouts, guards, `Login.tsx`, and `Register.tsx` templates.
+
+**Verified:**
+- Ran `npm run build` verifying clean TypeScript compilation.
+- Started the local dev server using `npm run dev`.
+- Tested the endpoint `http://localhost:3000/login` returning HTTP 200 with the active Vite React container.
+
+**How to run/verify yourself:**
+- Start the server using `v:\Portfolio Manager\backend\run_app.ps1`.
+- Start the frontend dev server:
+  ```powershell
+  cd frontend
+  npm run dev
+  ```
+- Navigate to `http://localhost:3000/` to explore login/registration client interfaces.
