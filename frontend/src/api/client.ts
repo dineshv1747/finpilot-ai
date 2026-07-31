@@ -27,15 +27,22 @@ client.interceptors.response.use(
     (response) => response,
     async (error) => {
         const originalRequest = error.config;
+
+        // Skip automatic retry for auth endpoints to prevent infinite refresh loops
+        if (originalRequest.url?.includes('/auth/')) {
+            return Promise.reject(error);
+        }
+
         // If unauthorized and we haven't retried yet, try token refresh
         if (error.response?.status === 401 && !originalRequest._retry) {
             originalRequest._retry = true;
             try {
-                await axios.post('/api/v1/auth/refresh', {}, { withCredentials: true });
+                // Use client (not bare axios) so X-XSRF-TOKEN interceptor fires
+                await client.post('/auth/refresh');
                 return client(originalRequest);
             } catch (refreshError) {
                 // Refresh token failed or is missing, forward the ejection
-                return Promise.reject(error);
+                return Promise.reject(refreshError);
             }
         }
         return Promise.reject(error);

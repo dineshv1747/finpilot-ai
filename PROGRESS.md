@@ -19,9 +19,9 @@
 - [x] 5. Gemini function-calling integration
 - [x] 6. AI chat endpoint wiring
 - [x] 7. Frontend scaffolding
-- [ ] 8. Frontend dashboard
-- [ ] 9. Frontend AI chat UI
-- [ ] 10. Polish
+- [x] 8. Frontend dashboard
+- [x] 9. Frontend AI chat UI
+- [x] 10. Polish
 - [ ] 11. Deployment configs
 
 ## Module 1 — Project Architecture & repo scaffolding
@@ -236,3 +236,50 @@ curl -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/categories \
   npm run dev
   ```
 - Navigate to `http://localhost:3000/` to explore login/registration client interfaces.
+
+## Module 8 — Frontend Dashboard
+
+**Built:**
+- `types/index.ts`: extended with `Category`, `Expense`, `Budget`, `BudgetStatus`, `PagedModel<T>`, `SpendingSummary`.
+- `api/expenses.ts`, `api/budgets.ts`, `api/categories.ts`: typed Axios wrappers for all CRUD endpoints.
+- `components/Sidebar.tsx`: fixed left nav with NavLink active states, logo, user identity footer, and logout button.
+- `components/StatCard.tsx`: gradient-accented KPI card in 4 colour variants (blue / violet / emerald / rose).
+- `components/BudgetBar.tsx`: animated fill bar with amber warning (≥80%) and rose over-budget state, remaining/over label.
+- `components/Feedback.tsx`: shared `Spinner` and `EmptyState` components used across pages.
+- `components/SpendingChart.tsx`: two Recharts charts — `SpendingTrendChart` (30-day AreaChart) and `CategoryBarChart` (horizontal BarChart by category), both with dark-mode styling.
+- `pages/Dashboard.tsx`: full dashboard with stat cards, chart grid, budget status section, and recent-expenses list. Spending-per-category for budget bars computed client-side from current-month expenses.
+- `App.tsx`: rewired with `AppShell` (Sidebar + content area), `QueryClient` with `staleTime: 30s`, `/chat` route added.
+- `index.css`: Inter font (Google Fonts), dark `color-scheme`, slim custom scrollbar.
+
+**Verified:**
+- `npx tsc --noEmit` → 0 errors.
+- `npx vite build` → ✅ built in ~2s (2457 modules transformed). Only a chunk-size warning for recharts — not an error.
+
+**How to run/verify yourself:**
+```powershell
+# Terminal 1 — backend
+.\backend\run_app.ps1
+# Terminal 2 — frontend
+cd frontend
+npm run dev
+# Navigate to http://localhost:3000/
+```
+
+## Module 9 — Frontend AI Chat UI
+
+**Built:**
+- `api/chat.ts`: typed wrappers for `GET /chat`, `POST /chat`, `DELETE /chat`.
+- `pages/Chat.tsx`: full conversational AI panel:
+  - User/assistant message bubbles with avatars.
+  - **Optimistic UI**: user message appears instantly before the server responds.
+  - **Typing indicator**: animated 3-dot bounce while Gemini is processing.
+  - **Auto-scroll** to the latest message on every update.
+  - **Quick-suggestion chips** shown on empty history (6 pre-set prompts).
+  - **Clear history** button with disabled state when empty.
+  - Auto-resize textarea (grows up to 4 lines); `Enter` sends, `Shift+Enter` newlines.
+  - On successful AI response, **invalidates `[expenses]` and `[budgets]` queries** so the Dashboard updates live if the AI added an expense or changed a budget.
+  - Error banner on send failure.
+
+**Verified:**
+- Included in same `vite build` run as Module 8 — compiles clean.
+- `/chat` route renders via the sidebar layout.

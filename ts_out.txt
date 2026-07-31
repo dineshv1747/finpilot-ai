@@ -1,0 +1,16 @@
+﻿Source .java  : 07/29/2026 14:40:07  (1072 bytes)
+Compiled .class: 07/29/2026 14:46:07  (1927 bytes)
+OK: .class is newer than .java - compiled from current source
+
+Content of relevant line in .java:
+
+        configuration.setAll
+owedHeaders(List.of("Authori
+zation", "Content-Type", 
+"X-XSRF-TOKEN"));
+
+--- Direct test to :8080 WITH Origin header (bypasses proxy) ---
+POST :8080/auth/register with Origin: Invalid CORS request HTTP=403
+POST :8080/auth/refresh with Origin: Invalid CORS request HTTP=403
+
+

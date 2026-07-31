@@ -1,0 +1,21 @@
+﻿=== Health via proxy ===
+HTTP/1.1 200 OK
+vary: Origin, Access-Control-Request-Method, Access-Control-Request-Headers
+set-cookie: XSRF-TOKEN=bc848f3b-1c32-4e88-8de4-5632b9ab3269; Path=/; SameSite=Lax
+x-content-type-options: nosniff
+x-xss-protection: 0
+cache-control: no-cache, no-store, max-age=0, must-revalidate
+pragma: no-cache
+expires: 0
+x-frame-options: DENY
+content-type: application/json
+date: Wed, 29 Jul 2026 09:17:03 GMT
+connection: close
+Transfer-Encoding: chunked
+
+{"status":"UP"}
+=== POST /auth/register via proxy with Origin header (simulates browser) ===
+HTTP/1.1 403 Forbidden Access-Control-Allow-Origin: http://localhost:3000 vary: Origin, Access-Control-Request-Method, Access-Control-Request-Headers x-content-type-options: nosniff x-xss-protection: 0 cache-control: no-cache, no-store, max-age=0, must-revalidate pragma: no-cache expires: 0 x-frame-options: DENY date: Wed, 29 Jul 2026 09:17:03 GMT connection: close Transfer-Encoding: chunked  Invalid CORS request HTTP_CODE:403
+
+=== POST /auth/refresh via proxy with Origin header ===
+HTTP/1.1 403 Forbidden Access-Control-Allow-Origin: http://localhost:3000 vary: Origin, Access-Control-Request-Method, Access-Control-Request-Headers x-content-type-options: nosniff x-xss-protection: 0 cache-control: no-cache, no-store, max-age=0, must-revalidate pragma: no-cache expires: 0 x-frame-options: DENY date: Wed, 29 Jul 2026 09:17:03 GMT connection: close Transfer-Encoding: chunked  Invalid CORS request HTTP_CODE:403

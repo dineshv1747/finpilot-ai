@@ -34,7 +34,7 @@ public class CsrfProtectionFilter extends OncePerRequestFilter {
     private static final Set<String> SAFE_METHODS = Set.of(
             HttpMethod.GET.name(), HttpMethod.HEAD.name(), HttpMethod.OPTIONS.name(), HttpMethod.TRACE.name());
     private static final Set<String> IGNORED_PATHS = Set.of(
-            "/api/v1/auth/register", "/api/v1/auth/login");
+            "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh");
 
     private final CookieProperties cookieProperties;
 
