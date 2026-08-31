@@ -30,15 +30,27 @@ public class ChatHistory {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String message;
 
+    @Column(name = "image_base64", columnDefinition = "TEXT")
+    private String imageBase64;
+
+    @Column(name = "image_mime_type", length = 50)
+    private String imageMimeType;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt = java.time.OffsetDateTime.now();
 
     public ChatHistory() {}
 
     public ChatHistory(User user, String role, String message) {
+        this(user, role, message, null, null);
+    }
+
+    public ChatHistory(User user, String role, String message, String imageBase64, String imageMimeType) {
         this.user = user;
         this.role = role;
         this.message = message;
+        this.imageBase64 = imageBase64;
+        this.imageMimeType = imageMimeType;
         this.createdAt = OffsetDateTime.now();
     }
 
@@ -80,5 +92,21 @@ public class ChatHistory {
 
     public void setCreatedAt(OffsetDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getImageBase64() {
+        return imageBase64;
+    }
+
+    public void setImageBase64(String imageBase64) {
+        this.imageBase64 = imageBase64;
+    }
+
+    public String getImageMimeType() {
+        return imageMimeType;
+    }
+
+    public void setImageMimeType(String imageMimeType) {
+        this.imageMimeType = imageMimeType;
     }
 }

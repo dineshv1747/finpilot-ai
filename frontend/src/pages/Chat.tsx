@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Send, Trash2, Bot, User, MessageSquare, Sparkles, AlertTriangle } from 'lucide-react';
+import { Send, Trash2, Bot, User, MessageSquare, Sparkles, AlertTriangle, Paperclip, X } from 'lucide-react';
 import { chatApi } from '../api/chat';
 import { Spinner, EmptyState } from '../components/Feedback';
 import type { ChatMessageResponse } from '../types';
+import { compressImage } from '../utils/image';
 
 const SUGGESTIONS = [
     "Show me this month's spending summary",
@@ -33,6 +34,13 @@ const MessageBubble: React.FC<{ msg: ChatMessageResponse }> = ({ msg }) => {
                     ? 'bg-blue-600/90 text-white rounded-tr-sm'
                     : 'bg-slate-800/80 border border-slate-700/60 text-slate-200 rounded-tl-sm'
                 }`}>
+                {msg.imageBase64 && (
+                    <img
+                        src={`data:${msg.imageMimeType};base64,${msg.imageBase64}`}
+                        alt="Attached receipt"
+                        className="w-full max-w-sm rounded-lg mb-3 border border-white/20 shadow-md"
+                    />
+                )}
                 <p className="whitespace-pre-wrap">{msg.message}</p>
                 <p className={`text-xs mt-1.5 ${isUser ? 'text-blue-200/70 text-right' : 'text-slate-600'}`}>
                     {new Date(msg.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
@@ -72,7 +80,9 @@ export const Chat: React.FC = () => {
     const qc = useQueryClient();
     const bottomRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const [input, setInput] = useState('');
+    const [attachedFile, setAttachedFile] = useState<{ base64: string; mimeType: string; previewUrl: string } | null>(null);
     const [sendError, setSendError] = useState<string | null>(null);
 
     const { data: history = [], isLoading } = useQuery({
@@ -81,14 +91,22 @@ export const Chat: React.FC = () => {
     });
 
     const sendMutation = useMutation({
-        mutationFn: (msg: string) => chatApi.send(msg).then(r => r.data),
-        onMutate: async (msg: string) => {
+        mutationFn: (req: { msg: string, file: typeof attachedFile }) => {
+            return chatApi.send({
+                message: req.msg,
+                imageBase64: req.file?.base64,
+                imageMimeType: req.file?.mimeType
+            }).then(r => r.data);
+        },
+        onMutate: async (req) => {
             setSendError(null);
             // Optimistic: add user message immediately
             const optimistic: ChatMessageResponse = {
                 id: -Date.now(),
                 role: 'user',
-                message: msg,
+                message: req.msg,
+                imageBase64: req.file?.base64,
+                imageMimeType: req.file?.mimeType,
                 createdAt: new Date().toISOString(),
             };
             await qc.cancelQueries({ queryKey: ['chat-history'] });
@@ -119,11 +137,29 @@ export const Chat: React.FC = () => {
 
     const handleSend = useCallback(() => {
         const msg = input.trim();
-        if (!msg || sendMutation.isPending) return;
+        if ((!msg && !attachedFile) || sendMutation.isPending) return;
+
+        // Capture specific file state to avoid closure issues during mutation
+        const filePayload = attachedFile;
         setInput('');
+        setAttachedFile(null);
         resetTextareaHeight(inputRef.current);
-        sendMutation.mutate(msg);
-    }, [input, sendMutation]);
+
+        sendMutation.mutate({ msg, file: filePayload });
+    }, [input, attachedFile, sendMutation]);
+
+    const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            setSendError(null);
+            const { base64, mimeType } = await compressImage(file);
+            setAttachedFile({ base64, mimeType, previewUrl: URL.createObjectURL(file) });
+        } catch (err: any) {
+            setSendError(err.message || 'Failed to process image');
+        }
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
         if (e.key === 'Enter' && !e.shiftKey) {
@@ -210,7 +246,35 @@ export const Chat: React.FC = () => {
                         {sendError}
                     </div>
                 )}
+
+                {attachedFile && (
+                    <div className="relative inline-block mb-3">
+                        <img src={attachedFile.previewUrl} alt="Preview" className="h-16 w-16 object-cover rounded-xl border border-slate-700 brightness-90 shadow-lg" />
+                        <button
+                            onClick={() => setAttachedFile(null)}
+                            className="absolute -top-2 -right-2 bg-slate-800 border border-slate-700 rounded-full p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-900 shadow-xl transition-colors"
+                        >
+                            <X size={14} />
+                        </button>
+                    </div>
+                )}
+
                 <div className="flex items-end gap-3">
+                    <input
+                        type="file"
+                        accept="image/*"
+                        ref={fileInputRef}
+                        className="hidden"
+                        onChange={handleFileSelect}
+                    />
+                    <button
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={sendMutation.isPending}
+                        className="flex-shrink-0 w-11 h-11 rounded-xl bg-slate-800/70 border border-slate-700 hover:bg-slate-700/80 text-slate-400 hover:text-slate-200 transition-all flex items-center justify-center disabled:opacity-50"
+                        title="Attach receipt image"
+                    >
+                        <Paperclip size={18} />
+                    </button>
                     <textarea
                         id="chat-input"
                         ref={inputRef}
@@ -230,7 +294,7 @@ export const Chat: React.FC = () => {
                     <button
                         id="chat-send-btn"
                         onClick={handleSend}
-                        disabled={!input.trim() || sendMutation.isPending}
+                        disabled={(!input.trim() && !attachedFile) || sendMutation.isPending}
                         className="flex-shrink-0 w-11 h-11 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-all shadow-lg shadow-blue-600/30 hover:shadow-blue-500/40"
                     >
                         {sendMutation.isPending ? <Spinner className="w-4 h-4" /> : <Send size={16} className="text-white" />}

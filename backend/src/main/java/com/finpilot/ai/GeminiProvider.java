@@ -72,7 +72,16 @@ public class GeminiProvider implements AiProvider {
         List<GeminiContent> contents = new ArrayList<>();
         for (ChatMessage message : conversation) {
             contents.add(switch (message.role()) {
-                case USER -> new GeminiContent("user", List.of(GeminiPart.ofText(message.text())));
+                case USER -> {
+                    List<GeminiPart> parts = new ArrayList<>();
+                    if (message.imageBase64() != null) {
+                        parts.add(GeminiPart.ofInlineData(new com.finpilot.ai.gemini.GeminiInlineData(message.imageMimeType(), message.imageBase64())));
+                    }
+                    if (message.text() != null && !message.text().isBlank()) {
+                        parts.add(GeminiPart.ofText(message.text()));
+                    }
+                    yield new GeminiContent("user", parts);
+                }
                 case MODEL -> (message.toolCalls() != null && !message.toolCalls().isEmpty())
                         ? new GeminiContent("model", message.toolCalls().stream()
                         .map(call -> GeminiPart.ofFunctionCall(

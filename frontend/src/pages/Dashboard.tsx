@@ -1,12 +1,13 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { DollarSign, TrendingUp, PiggyBank, ReceiptText, AlertTriangle } from 'lucide-react';
+import { DollarSign, TrendingUp, PiggyBank, ReceiptText, AlertTriangle, Plus } from 'lucide-react';
 import { expensesApi } from '../api/expenses';
 import { budgetsApi } from '../api/budgets';
 import { StatCard } from '../components/StatCard';
 import { BudgetBar } from '../components/BudgetBar';
 import { SpendingTrendChart, CategoryBarChart } from '../components/SpendingChart';
 import { Spinner, EmptyState } from '../components/Feedback';
+import { AddExpenseModal } from '../components/AddExpenseModal';
 import type { Expense } from '../types';
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean, error?: string }> {
@@ -48,6 +49,8 @@ const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
 );
 
 export const Dashboard: React.FC = () => {
+    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
     const {
         data: expPage,
         isLoading: loadExp,
@@ -89,12 +92,24 @@ export const Dashboard: React.FC = () => {
             {/* pt-14 on mobile to clear the fixed top bar; md:pt-0 on desktop (no top bar) */}
             <div className="flex-1 overflow-y-auto bg-slate-950 p-4 md:p-6 pt-20 md:pt-6 space-y-6">
                 {/* Header */}
-                <div>
-                    <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-                    <p className="text-sm text-slate-500 mt-0.5">
-                        {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-                    </p>
+                <div className="flex items-center justify-between">
+                    <div>
+                        <h1 className="text-2xl font-bold text-white">Dashboard</h1>
+                        <p className="text-sm text-slate-500 mt-0.5">
+                            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => setIsAddModalOpen(true)}
+                        className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all shadow-lg shadow-blue-500/20"
+                    >
+                        <Plus size={16} />
+                        <span className="hidden sm:inline">Add Expense</span>
+                        <span className="sm:hidden">Add</span>
+                    </button>
                 </div>
+
+                {isAddModalOpen && <AddExpenseModal onClose={() => setIsAddModalOpen(false)} />}
 
                 {/* Error banners */}
                 {errExp && <ErrorBanner message="Could not load expenses. Check your connection and refresh." />}

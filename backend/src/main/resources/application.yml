@@ -24,6 +24,10 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  tomcat:
+    # Explicit limit (5MB) to ensure receipt Base64 JSON strings don't consume excessive memory buffer
+    max-http-form-post-size: 5MB
+    max-swallow-size: 5MB
 
 app:
   jwt:

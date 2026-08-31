@@ -36,7 +36,7 @@ public class ChatController {
     public ResponseEntity<ChatResponse> chat(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody ChatRequest request) {
-        ChatResponse response = chatService.sendPrompt(principal.id(), request.message());
+        ChatResponse response = chatService.sendPrompt(principal.id(), request.message(), request.imageBase64(), request.imageMimeType());
         return ResponseEntity.ok(response);
     }
 

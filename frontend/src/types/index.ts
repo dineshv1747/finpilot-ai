@@ -9,6 +9,8 @@ export interface ChatMessageResponse {
     id: number;
     role: 'user' | 'assistant';
     message: string;
+    imageBase64?: string;
+    imageMimeType?: string;
     createdAt: string;
 }
 

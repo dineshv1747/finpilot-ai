@@ -3,6 +3,8 @@ import type { ChatMessageResponse } from '../types';
 
 export interface ChatRequest {
     message: string;
+    imageBase64?: string;
+    imageMimeType?: string;
 }
 
 export interface ChatResponse {
@@ -13,8 +15,8 @@ export const chatApi = {
     getHistory: () =>
         client.get<ChatMessageResponse[]>('/chat'),
 
-    send: (message: string) =>
-        client.post<ChatResponse>('/chat', { message } satisfies ChatRequest),
+    send: (req: ChatRequest) =>
+        client.post<ChatResponse>('/chat', req),
 
     clearHistory: () =>
         client.delete('/chat'),

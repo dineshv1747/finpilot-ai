@@ -283,3 +283,18 @@ npm run dev
 **Verified:**
 - Included in same `vite build` run as Module 8 — compiles clean.
 - `/chat` route renders via the sidebar layout.
+
+## Module 10 — Polish
+
+**Built:**
+- **Responsive Navigation:** Added a mobile hamburger top-bar and slide-in drawer layout to `<Sidebar />`. Kept the fixed `w-60` aside for desktop. Added `pt-14` padding to Dashboard and Chat mobile views to clear the fixed bar.
+- **Error Handling:** Added `isError` handling to `Dashboard.tsx` from React Query hooks, displaying a red `ErrorBanner` if the backend fails (instead of silently showing $0).
+- **Date Parsing:** Changed `new Date("yyyy-MM-dd")` in Dashboard to split manually to avoid UTC cross-boundary off-by-one errors (showing "July 28" for a July 29 expense in certain local timezones).
+- **Chat UX:** Wired optimistic rollback on `chatApi.send` error, so the bubble doesn't "ghost" permanently. Reset textarea height explicitly after form submission. Suggestion chips now insert text AND auto-focus the input.
+- **DTO Type alignment:** Fixed frontend TypeScript typing for `Expense` and `Budget` which expected nested objects (`expense.category.id`), causing a fatal crash (`TypeError: Cannot read properties of undefined`) on initial empty dashboard render. Migrated to match the flat DTO structure actually emitted by the backend (`categoryId`, `categoryName`, `amountLimit`). Included an `<ErrorBoundary>` wrapper.
+- **Auth Fixes:** Fixed severe Vite proxy/CORS misconfigurations where the browser stripped required `Set-Cookie` headers and `CorsProcessor` rejected actual POST attempts with `X-XSRF-TOKEN`. Added missing `X-XSRF-TOKEN` to allowed CORS headers in Spring, assigned `cookieDomainRewrite` in Vite, exempted `/auth/refresh` from CSRF, and patched `client.ts` Axios interceptors to cease infinite recursion looping during boot failure.
+
+**Verified:**
+- Dashboard renders accurately for clean DB accounts and populated data without blank screens.
+- Mobile layout collapses into fixed hamburger nav reliably.
+- Authentication cycle flows 100% bug-free directly through the localhost:3000 browser UI proxy port.
